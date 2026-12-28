@@ -172,6 +172,8 @@ abbr.glo{text-decoration:underline dotted var(--rouge);text-underline-offset:3px
 .decl button{font:inherit;background:none;border:0;padding:0;color:var(--rouge);text-decoration:underline;cursor:pointer}
 .decl .bien{color:var(--gris)}
 ul.liste-som li.surbrille{background:#fbf3d6;transition:background 1.5s}
+.rep-pages{font-size:.9em}
+.rep-pages button.lien-page{font:inherit;background:none;border:0;padding:0;color:var(--rouge);text-decoration:underline;cursor:pointer}
 footer{max-width:1240px;margin:0 auto;padding:1.5rem 1.25rem 2.5rem;border-top:1px solid var(--trait);font-family:var(--sans);font-size:.85rem;color:var(--gris)}
 footer p{margin:.3rem 0;max-width:75ch}
 .acompleter{background:var(--surligne);color:var(--encre);padding:0 .25rem;border-radius:2px}
@@ -258,6 +260,7 @@ footer p{margin:.3rem 0;max-width:75ch}
 <section class="vue-doc" id="vue-repertoire" hidden>
   <h2>Répertoire des noms</h2>
   <p>Les familles, habitants, notaires et notables cités dans l’acte, avec leurs liens de parenté et leurs fonctions. Un outil précieux pour les généalogistes.</p>
+  <p class="petit">Les numéros de page indiquent où le nom de famille et le prénom apparaissent ensemble. Ils sont repérés automatiquement : ils sont donnés à titre indicatif, et les homonymes partagent la même liste.</p>
   <input class="filtre" id="filtre-rep" type="search" placeholder="Filtrer : un nom de famille…" aria-label="Filtrer le répertoire">
   <ul class="liste-rep" id="liste-rep"></ul>
   <p class="credits petit">Répertoire établi par Françoise Déage.</p>
@@ -719,10 +722,33 @@ function construireDocs(){
   }).join("");
   $("liste-som").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>afficher(+b.dataset.i,+b.dataset.l));
   /* Répertoire */
+  /* Pages où chaque personne apparaît : nom de famille et premier prénom dans la même ligne ou une ligne voisine (repérage automatique) */
+  const LIGNES_S = PAGES.map(p=>p.lignes.map(souple));
+  const mot = w => { const k=souple(w); return new RegExp("(^|[^a-z])"+k+(/[^aeioun]$/.test(k)?"e?":"")+"(?![a-z])"); };
+  function pagesDe(nom){
+    const mots = nom.replace(/\(.*?\)/g," ").split(/[\s,]+/).filter(Boolean);
+    const fam = mots.find(w=>/^[A-ZÀ-Ý]{2,}$/.test(w.replace(/Ÿ/g,"Y")));
+    const pre = mots.find(w=>/^[A-ZÀ-Ý][a-zà-ÿ]/.test(w));
+    if (!fam) return [];
+    const rf = mot(fam), rp = pre ? mot(pre) : null, vus = [];
+    LIGNES_S.forEach((ls,i)=>{
+      for (let n=0;n<ls.length;n++){
+        if (!rf.test(ls[n])) continue;
+        const autour = (ls[n-1]||"")+" "+ls[n]+" "+(ls[n+1]||"");
+        if (!rp || rp.test(autour)){ vus.push([i,n]); break; }
+      }
+    });
+    return vus;
+  }
   $("liste-rep").innerHTML = DOCS.repertoire.map(([nom,det])=>{
     const cle = nom.split(/\s+/)[0];
-    return `<li data-t="${esc(souple(nom+" "+det.join(" ")))}"><span class="rep-nom">${esc(nom)}</span><div class="rep-det">${det.map(esc).join("<br>")}${det.length?"<br>":""}<button type="button" data-q="${esc(cle)}">Chercher dans le manuscrit</button></div></li>`;
+    const vus = pagesDe(nom);
+    const liens = vus.length
+      ? `<span class="rep-pages">Pages : ${vus.map(([i,n])=>`<button type="button" class="lien-page" data-i="${i}" data-l="${n}">${PAGES[i].num}</button>`).join(", ")}</span><br>`
+      : "";
+    return `<li data-t="${esc(souple(nom+" "+det.join(" ")))}"><span class="rep-nom">${esc(nom)}</span><div class="rep-det">${det.map(esc).join("<br>")}${det.length?"<br>":""}${liens}<button type="button" data-q="${esc(cle)}">Chercher dans le manuscrit</button></div></li>`;
   }).join("");
+  $("liste-rep").querySelectorAll("button.lien-page").forEach(b=>b.onclick=()=>afficher(+b.dataset.i,+b.dataset.l));
   $("liste-rep").querySelectorAll("button[data-q]").forEach(b=>b.onclick=()=>{ q.value=b.dataset.q; q.dispatchEvent(new Event("input")); q.focus(); scrollTo(0,0); });
   /* Lexique */
   $("liste-lex").innerHTML = LEXIQUE.map(([t,d])=>`<div data-t="${esc(souple(t+" "+d.replace(/<[^>]+>/g," ")))}"><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join("");
