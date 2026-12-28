@@ -749,7 +749,7 @@ function construireDocs(){
     return `<li data-t="${esc(souple(nom+" "+det.join(" ")))}"><span class="rep-nom">${esc(nom)}</span><div class="rep-det">${det.map(esc).join("<br>")}${det.length?"<br>":""}${liens}<button type="button" data-q="${esc(cle)}">Chercher dans le manuscrit</button></div></li>`;
   }).join("");
   $("liste-rep").querySelectorAll("button.lien-page").forEach(b=>b.onclick=()=>afficher(+b.dataset.i,+b.dataset.l));
-  $("liste-rep").querySelectorAll("button[data-q]").forEach(b=>b.onclick=()=>{ q.value=b.dataset.q; q.dispatchEvent(new Event("input")); q.focus(); scrollTo(0,0); });
+  $("liste-rep").querySelectorAll("button[data-q]").forEach(b=>b.onclick=e=>{ e.stopPropagation(); q.value=b.dataset.q; scrollTo(0,0); q.focus(); q.dispatchEvent(new Event("input")); });
   /* Lexique */
   $("liste-lex").innerHTML = LEXIQUE.map(([t,d])=>`<div data-t="${esc(souple(t+" "+d.replace(/<[^>]+>/g," ")))}"><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join("");
   $("filtre-lex").addEventListener("input",()=>{ const t=souple($("filtre-lex").value.trim()); $("liste-lex").querySelectorAll("div").forEach(x=>x.hidden = t && !x.dataset.t.includes(t)); });
