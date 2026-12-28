@@ -166,6 +166,12 @@ abbr.glo{text-decoration:underline dotted var(--rouge);text-underline-offset:3px
 @media (max-width:520px){.colonnes{grid-template-columns:1fr}}
 .colonnes h4{font-family:var(--sans);font-size:.85rem;font-weight:600;color:var(--gris);margin:0 0 .3rem}
 
+.decl{background:#f7f1e3;border-left:3px solid var(--rouge);padding:.6rem .8rem;margin:.2rem 0 1rem;font-family:var(--sans);font-size:.88rem;border-radius:0 6px 6px 0}
+.decl p{margin:.15rem 0 .45rem}
+.decl .decl-tit{font-weight:600;color:var(--rouge);text-transform:uppercase;letter-spacing:.04em;font-size:.75rem;margin:0 0 .3rem}
+.decl button{font:inherit;background:none;border:0;padding:0;color:var(--rouge);text-decoration:underline;cursor:pointer}
+.decl .bien{color:var(--gris)}
+ul.liste-som li.surbrille{background:#fbf3d6;transition:background 1.5s}
 footer{max-width:1240px;margin:0 auto;padding:1.5rem 1.25rem 2.5rem;border-top:1px solid var(--trait);font-family:var(--sans);font-size:.85rem;color:var(--gris)}
 footer p{margin:.3rem 0;max-width:75ch}
 .acompleter{background:var(--surligne);color:var(--encre);padding:0 .25rem;border-radius:2px}
@@ -295,6 +301,7 @@ footer p{margin:.3rem 0;max-width:75ch}
 
   <section class="texte" aria-label="Transcription">
     <h2 id="titrepage"></h2>
+    <div class="decl" id="decl" hidden></div>
     <div class="onglets" role="tablist">
       <button type="button" role="tab" id="ong-transcription" aria-selected="true">Transcription</button>
       <button type="button" role="tab" id="ong-moderne" aria-selected="false">Français actuel</button>
@@ -399,6 +406,7 @@ function afficher(i, ligneCible){
   $("img").src = p.image;
   $("img").alt = `Scan de la page ${p.num} du manuscrit (folio ${p.folio})`;
   $("titrepage").textContent = `Page ${p.num}`;
+  montrerDeclarations(p.num);
   $("ou").innerHTML = `<strong>Page ${p.num}</strong> (folio ${p.folio} du manuscrit), ${i+1} sur ${PAGES.length}`;
   $("prec").disabled = i === 0;
   $("suiv").disabled = i === PAGES.length - 1;
@@ -522,6 +530,27 @@ const fin = e=>{ pts.delete(e.pointerId); if(!pts.size) cadre.classList.remove("
 cadre.addEventListener("pointerup",fin); cadre.addEventListener("pointercancel",fin);
 cadre.addEventListener("dblclick", e=>{ const r=cadre.getBoundingClientRect(); z>1.5 ? zoomReset() : zoomer(2.5,e.clientX-r.left,e.clientY-r.top); });
 addEventListener("resize", appliquer);
+
+/* ===== Déclarations présentes sur la page (d’après le sommaire de Françoise Déage) ===== */
+function montrerDeclarations(n){
+  const box = $("decl");
+  const som = (typeof DOCS!=="undefined" && DOCS.sommaire) || [];
+  const ici = som.map((d,k)=>[d,k]).filter(([d])=>d[0]<=n && n<=d[2]);
+  if (!ici.length){ box.hidden = true; box.innerHTML = ""; return; }
+  box.innerHTML = `<p class="decl-tit">${ici.length>1?"Déclarations sur cette page":"Déclaration sur cette page"}</p>` + ici.map(([[p1,l1,p2,l2,txt],k])=>{
+    const de = n===p1 ? l1 : 1;
+    const zone = n===p2 ? `Lignes ${de} à ${l2}` : (de===1 ? "Toute la page" : `De la ligne ${de} à la fin`);
+    const suite = p1!==p2 ? ` <span class="bien">(déclaration des pages ${p1} à ${p2})</span>` : "";
+    const qui = txt[0], bien = txt.length>1 ? txt[txt.length-1] : "";
+    return `<p><button type="button" data-l="${de-1}">${zone}</button> : <strong>${esc(qui)}</strong>${suite}${bien?`<br><span class="bien">${esc(bien)}</span>`:""}<br><button type="button" data-k="${k}">Voir dans le sommaire</button></p>`;
+  }).join("");
+  box.querySelectorAll("button[data-l]").forEach(b=>b.onclick=()=>{ onglet("transcription"); allerLigne(+b.dataset.l); });
+  box.querySelectorAll("button[data-k]").forEach(b=>b.onclick=()=>{
+    location.hash = "#sommaire";
+    setTimeout(()=>{ const li = $("liste-som").children[+b.dataset.k]; if (!li) return; li.scrollIntoView({behavior:"smooth",block:"center"}); li.classList.add("surbrille"); setTimeout(()=>li.classList.remove("surbrille"),2500); },150);
+  });
+  box.hidden = false;
+}
 
 /* ===== Recherche dans tout le livre ===== */
 const q = $("q"), res = $("resultats");
