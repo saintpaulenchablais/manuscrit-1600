@@ -347,6 +347,26 @@ function ajouterPage(p){ PAGES.push(p); }
 const $ = id => document.getElementById(id);
 const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+/* Recherche souple : sans accents ni majuscules, y = i, h muet, lettres doublées simplifiées (Bochaton = Bochatton = Bochathon) */
+function cle(s){
+  let out = "", pos = [];
+  for (let k=0;k<s.length;k++){
+    let c = s[k].normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+    if (c==="œ") c="oe"; if (c==="æ") c="ae";
+    for (let ch of c){
+      if (ch==="y") ch="i";
+      if (ch==="h") continue;
+      if (out && out[out.length-1]===ch && /[a-z]/.test(ch)) continue;
+      out += ch; pos.push(k);
+    }
+  }
+  return {out,pos};
+}
+const souple = s => cle(s).out;
+function trouver(txt, t){
+  const K = cle(txt), k = K.out.indexOf(t);
+  return k<0 ? null : [K.pos[k], K.pos[k+t.length-1]+1];
+}
 let idx = 0;
 
 function decorer(ligne){
@@ -506,21 +526,21 @@ addEventListener("resize", appliquer);
 /* ===== Recherche dans tout le livre ===== */
 const q = $("q"), res = $("resultats");
 q.addEventListener("input", ()=>{
-  const t = norm(q.value.trim());
+  const t = souple(q.value.trim());
   if (t.length < 2){ res.classList.remove("ouvert"); return; }
   const trouves = [];
   PAGES.forEach((p,i)=>{
-    p.lignes.forEach((l,n)=>{ if (norm(l).includes(t)) trouves.push({i,n,txt:l,p}); });
-    (p.moderne||[]).forEach(par=>{ const k=norm(par).indexOf(t); if (k>=0){ const a=Math.max(0,k-35); trouves.push({i,n:null,m:1,txt:(a?"…":"")+par.slice(a,k+t.length+45)+"…",p}); } });
-    p.notes.forEach(([a,d])=>{ if (norm(a+" "+d).includes(t)) trouves.push({i,n:null,txt:`Note : ${a}`,p}); });
+    p.lignes.forEach((l,n)=>{ if (souple(l).includes(t)) trouves.push({i,n,txt:l,p}); });
+    (p.moderne||[]).forEach(par=>{ const f=trouver(par,t); if (f){ const a=Math.max(0,f[0]-35); trouves.push({i,n:null,m:1,txt:(a?"…":"")+par.slice(a,f[1]+45)+"…",p}); } });
+    (p.notes||[]).forEach(([a,d])=>{ if (souple(a+" "+d).includes(t)) trouves.push({i,n:null,txt:`Note : ${a}`,p}); });
   });
   res.innerHTML = trouves.length
-    ? trouves.slice(0,60).map(r=>{
-        const s = norm(r.txt).indexOf(t);
-        const h = s<0 ? esc(r.txt) : esc(r.txt.slice(0,s))+"<mark>"+esc(r.txt.slice(s,s+t.length))+"</mark>"+esc(r.txt.slice(s+t.length));
+    ? `<div class="vide">${trouves.length>60?"Plus de 60":trouves.length} résultat${trouves.length>1?"s":""} (les variantes d’orthographe sont incluses)</div>` + trouves.slice(0,60).map(r=>{
+        const f = trouver(r.txt,t);
+        const h = !f ? esc(r.txt) : esc(r.txt.slice(0,f[0]))+"<mark>"+esc(r.txt.slice(f[0],f[1]))+"</mark>"+esc(r.txt.slice(f[1]));
         return `<button type="button" data-i="${r.i}" data-n="${r.n ?? ""}" data-m="${r.m?1:""}">${h}<small>Page ${r.p.num}${r.n!=null?`, ligne ${r.n+1}`:(r.m?", français actuel":"")}</small></button>`;
       }).join("")
-    : `<div class="vide">Aucun résultat pour « ${esc(q.value.trim())} ». Essayez une autre orthographe (Bochaton, Bochatton…).</div>`;
+    : `<div class="vide">Aucun résultat pour « ${esc(q.value.trim())} ». Essayez un autre mot ou une partie du nom (par exemple « bocha »).</div>`;
   res.classList.add("ouvert");
   res.querySelectorAll("button").forEach(b=>b.onclick=()=>{
     res.classList.remove("ouvert");
@@ -666,19 +686,19 @@ function construireDocs(){
       : j>=0
         ? `Page ${p1}, ligne ${l1} à page ${p2}, ligne ${l2} : <button type="button" data-i="${j}" data-l="0">suite en ligne à partir de la page ${PAGES[j].num}</button>`
         : `Page ${p1}, ligne ${l1} à page ${p2}, ligne ${l2} <span class="attente">(pas encore en ligne)</span>`;
-    return `<li data-t="${esc(norm(txt.join(" ")))}"><span class="ref">${lien}</span><div>${txt.map(esc).join("<br>")}</div></li>`;
+    return `<li data-t="${esc(souple(txt.join(" ")))}"><span class="ref">${lien}</span><div>${txt.map(esc).join("<br>")}</div></li>`;
   }).join("");
   $("liste-som").querySelectorAll("button[data-i]").forEach(b=>b.onclick=()=>afficher(+b.dataset.i,+b.dataset.l));
   /* Répertoire */
   $("liste-rep").innerHTML = DOCS.repertoire.map(([nom,det])=>{
     const cle = nom.split(/\s+/)[0];
-    return `<li data-t="${esc(norm(nom+" "+det.join(" ")))}"><span class="rep-nom">${esc(nom)}</span><div class="rep-det">${det.map(esc).join("<br>")}${det.length?"<br>":""}<button type="button" data-q="${esc(cle)}">Chercher dans le manuscrit</button></div></li>`;
+    return `<li data-t="${esc(souple(nom+" "+det.join(" ")))}"><span class="rep-nom">${esc(nom)}</span><div class="rep-det">${det.map(esc).join("<br>")}${det.length?"<br>":""}<button type="button" data-q="${esc(cle)}">Chercher dans le manuscrit</button></div></li>`;
   }).join("");
   $("liste-rep").querySelectorAll("button[data-q]").forEach(b=>b.onclick=()=>{ q.value=b.dataset.q; q.dispatchEvent(new Event("input")); q.focus(); scrollTo(0,0); });
   /* Lexique */
-  $("liste-lex").innerHTML = LEXIQUE.map(([t,d])=>`<div data-t="${esc(norm(t+" "+d.replace(/<[^>]+>/g," ")))}"><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join("");
-  $("filtre-lex").addEventListener("input",()=>{ const t=norm($("filtre-lex").value.trim()); $("liste-lex").querySelectorAll("div").forEach(x=>x.hidden = t && !x.dataset.t.includes(t)); });
-  const filtrer = (inp,ul)=>inp.addEventListener("input",()=>{ const t=norm(inp.value.trim()); ul.querySelectorAll("li").forEach(li=>li.hidden = t && !li.dataset.t.includes(t)); });
+  $("liste-lex").innerHTML = LEXIQUE.map(([t,d])=>`<div data-t="${esc(souple(t+" "+d.replace(/<[^>]+>/g," ")))}"><dt>${esc(t)}</dt><dd>${d}</dd></div>`).join("");
+  $("filtre-lex").addEventListener("input",()=>{ const t=souple($("filtre-lex").value.trim()); $("liste-lex").querySelectorAll("div").forEach(x=>x.hidden = t && !x.dataset.t.includes(t)); });
+  const filtrer = (inp,ul)=>inp.addEventListener("input",()=>{ const t=souple(inp.value.trim()); ul.querySelectorAll("li").forEach(li=>li.hidden = t && !li.dataset.t.includes(t)); });
   filtrer($("filtre-som"),$("liste-som")); filtrer($("filtre-rep"),$("liste-rep"));
 }
 addEventListener("hashchange", depuisHash);
